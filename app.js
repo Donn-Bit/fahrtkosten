@@ -31,7 +31,7 @@ const store = {
 let trips = store.get('fk.trips', []);
 let places = store.get('fk.places', []);
 let routeCache = store.get('fk.routes', {});
-const settings = Object.assign({ rate: 0.30, startMode: 'gps', roundTrip: false }, store.get('fk.settings', {}));
+const settings = Object.assign({ rate: 0.40, startMode: 'gps', roundTrip: false }, store.get('fk.settings', {}));
 
 // Zustand des Formulars. baseKm = einfache Strecke; im Feld steht baseKm × (1 oder 2).
 const form = { id: null, from: null, to: null, baseKm: null, fromTouched: false };
