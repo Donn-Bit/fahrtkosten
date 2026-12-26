@@ -21,6 +21,13 @@
 <header class="top"><h1 id="title">Neue Fahrt</h1></header>
 
 <main>
+  <div id="backup-hint" class="banner" role="status" hidden>
+    <p id="backup-hint-text"></p>
+    <div class="banner-actions">
+      <button type="button" class="primary" id="backup-now">Jetzt sichern</button>
+      <button type="button" class="secondary" id="backup-later">Später</button>
+    </div>
+  </div>
   <!-- Neue Fahrt / Fahrt bearbeiten -->
   <section id="view-new" class="view active">
     <form id="trip-form" autocomplete="off" novalidate>
@@ -122,7 +129,7 @@
 
     <h2>Datensicherung</h2>
     <div class="card">
-      <p class="note">Alle Fahrten liegen nur auf diesem Gerät. Eine Sicherung schützt vor Datenverlust, etwa beim Gerätewechsel.</p>
+      <p class="note" id="backup-status"></p>
       <button type="button" class="secondary" id="backup">Sicherung speichern</button>
       <button type="button" class="secondary" id="restore">Sicherung einlesen</button>
       <input type="file" id="restore-file" accept="application/json,.json" hidden>

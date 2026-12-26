@@ -40,6 +40,34 @@ let routeSeq = 0;
 
 const amountOf = t => round2(t.km * t.rate);
 
+/* ---------- Erinnerung an die Datensicherung ---------- */
+// at = Zeitpunkt der letzten Sicherung, pending = Änderungen seither, since = Zeitpunkt der ersten davon
+const BACKUP_AFTER_CHANGES = 5;
+const BACKUP_AFTER_DAYS = 7;
+let backupState = store.get('fk.backup', null) || { at: 0, pending: trips.length, since: trips.length ? Date.now() : 0 };
+let backupSnoozed = false;
+
+function markChanged() {
+  backupState.pending++;
+  if (!backupState.since) backupState.since = Date.now();
+  store.set('fk.backup', backupState);
+  renderBackupHint();
+}
+
+function renderBackupHint() {
+  const n = backupState.pending;
+  const dateText = ts => new Date(ts).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  const changes = `${n} ${n === 1 ? 'Änderung' : 'Änderungen'}`;
+  const due = trips.length > 0 && (n >= BACKUP_AFTER_CHANGES || (n > 0 && Date.now() - backupState.since > BACKUP_AFTER_DAYS * 86400000));
+  $('#backup-hint').hidden = !due || backupSnoozed;
+  $('#backup-hint-text').textContent = backupState.at
+    ? `${changes} seit der letzten Sicherung am ${dateText(backupState.at)}.`
+    : 'Deine Fahrten wurden noch nie gesichert.';
+  $('#backup-status').textContent = (backupState.at ? `Letzte Sicherung: ${dateText(backupState.at)}` : 'Noch keine Sicherung erstellt') +
+    (n > 0 && trips.length ? `, ${changes} seither.` : '.') +
+    ' Alle Fahrten liegen nur auf diesem Gerät.';
+}
+
 /* ---------- Dienste: Adresssuche und Route ---------- */
 const PHOTON = 'https://photon.komoot.io';
 const ROUTERS = [
@@ -340,6 +368,7 @@ function saveTrip(e) {
   rememberPlace(trip.from);
   if (!store.set('fk.trips', trips)) return;
   store.set('fk.places', places);
+  markChanged();
 
   toast(`${existing ? 'Geändert' : 'Gespeichert'}: ${fmtKm(km)} km`);
   const wasEdit = !!existing;
@@ -352,6 +381,7 @@ function deleteTrip() {
   if (!form.id || !confirm('Diese Fahrt wirklich löschen?')) return;
   trips = trips.filter(t => t.id !== form.id);
   store.set('fk.trips', trips);
+  markChanged();
   resetForm();
   showView('list');
   toast('Fahrt gelöscht');
@@ -431,10 +461,10 @@ async function shareOrDownload(blob, filename) {
     const file = new File([blob], filename, { type: blob.type });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       await navigator.share({ files: [file] });
-      return;
+      return true;
     }
   } catch (e) {
-    if (e && e.name === 'AbortError') return;   // Teilen-Dialog geschlossen
+    if (e && e.name === 'AbortError') return false;   // Teilen-Dialog geschlossen
   }
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -444,6 +474,7 @@ async function shareOrDownload(blob, filename) {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
+  return true;
 }
 
 function buildExportRows(list) {
@@ -480,9 +511,14 @@ function exportExcel() {
 }
 
 /* ---------- Sicherung ---------- */
-function backup() {
+async function backup() {
+  if (!trips.length) { toast('Es gibt noch keine Fahrten zu sichern'); return; }
   const data = { app: 'fahrtkosten', version: 1, exported: new Date().toISOString(), trips, places, settings };
-  shareOrDownload(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }), `Fahrtkosten_Sicherung_${todayStr()}.json`);
+  const done = await shareOrDownload(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }), `Fahrtkosten_Sicherung_${todayStr()}.json`);
+  if (!done) return;   // abgebrochen: Erinnerung bleibt stehen
+  backupState = { at: Date.now(), pending: 0, since: 0 };
+  store.set('fk.backup', backupState);
+  renderBackupHint();
 }
 
 async function restore(file) {
@@ -569,10 +605,13 @@ function init() {
     if (!form.id) { $('#round').checked = settings.roundTrip; renderKm(); }
   });
   $('#backup').addEventListener('click', backup);
+  $('#backup-now').addEventListener('click', backup);
+  $('#backup-later').addEventListener('click', () => { backupSnoozed = true; renderBackupHint(); });
   $('#restore').addEventListener('click', () => $('#restore-file').click());
   $('#restore-file').addEventListener('change', e => { if (e.target.files[0]) restore(e.target.files[0]); e.target.value = ''; });
 
   renderSettings();
+  renderBackupHint();
   resetForm();
 
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
